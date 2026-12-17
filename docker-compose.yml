@@ -25,7 +25,7 @@ services:
       retries: 12
     restart: unless-stopped
 
-  # backend. crea las tablas solo al iniciar (typeorm synchronize).
+  # backend. crea las tablas solo al iniciar (migraciones de typeorm).
   api:
     build: ./backend
     environment:

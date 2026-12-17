@@ -90,6 +90,8 @@ Formas de los objetos que devuelve la API. Las fechas son textos en formato ISO.
 - `tags`: el nombre de cada amenity está en `tags[i].tag.tag` y su id en `tags[i].tag.id`.
 - `agency`: en los listados trae solo los datos básicos de la inmobiliaria. En el detalle trae además `telefonos`, `correos` y `seller: { id }`.
 - El listado del panel (`GET /vendedor/propiedades`) no incluye `tags`. El detalle del panel agrega `historialEstados`.
+- `bajoDePrecio`: solo en los listados públicos. Es `true` si tuvo alguna baja en los últimos 30 días.
+- `alertasCoincidentes`: solo en el listado del panel y en las publicadas. Cantidad de alertas activas que coinciden.
 
 ### Inmobiliaria
 
@@ -155,6 +157,46 @@ Formas de los objetos que devuelve la API. Las fechas son textos en formato ISO.
 | `SOLICITUD_VISITA` | `visita` | la visita |
 | `RESENIA` | `resenia` | la reseña |
 | `CAMBIO_ESTADO` | `propiedad` | la propiedad |
+| `ALERTA_PUBLICACION` | `propiedad` | la propiedad publicada |
+| `ALERTA_BAJA` | `propiedad` | la propiedad que bajó de precio |
+
+### Cambio de precio
+
+```json
+{ "id": 4, "precioAnterior": 140000, "precioNuevo": 126000, "monedaAnterior": "USD", "moneda": "USD", "fecha": "2026-12-16T15:00:00.000Z" }
+```
+
+### Alerta
+
+```json
+{
+  "codigoSeguimiento": "7c1e94d2a6b05f38e1d47a9c",
+  "nombre": "Lucía Fernández",
+  "telefono": "****1001",
+  "estado": "ACTIVA",
+  "criterios": {
+    "operacion": "VENTA", "tipo": "CASA", "moneda": "USD", "precioMin": null, "precioMax": 150000,
+    "zonas": ["Ostende"], "ambientesMin": 3, "amenities": [{ "id": 3, "tag": "Pileta" }]
+  },
+  "ultimaVisita": "2026-12-16T15:00:00.000Z",
+  "createdAt": "2026-12-01T15:00:00.000Z"
+}
+```
+
+`estado`: `ACTIVA`, `PAUSADA` o `VENCIDA`. El id interno no se devuelve nunca y del teléfono solo se ven los últimos 4 dígitos.
+
+### Novedad
+
+```json
+{
+  "id": 12, "tipo": "BAJA_DE_PRECIO", "vista": false, "disponible": true, "fecha": "2026-12-16T15:00:00.000Z",
+  "propiedad": { "id": 12, "titulo": "Casa a cinco cuadras del mar", "operacion": "VENTA", "precio": 126000, "moneda": "USD", "barrioZona": "Ostende", "foto": "/fotos/foto-12.jpg" },
+  "cambioPrecio": { "id": 5, "precioAnterior": 140000, "precioNuevo": 126000, "monedaAnterior": "USD", "moneda": "USD", "fecha": "2026-12-16T15:00:00.000Z" }
+}
+```
+
+- `tipo`: `NUEVA_PUBLICACION` o `BAJA_DE_PRECIO`. `cambioPrecio` es `null` en las publicaciones.
+- `disponible` es `false` si la propiedad ya no está `PUBLICADA`.
 
 ### Usuario
 
@@ -180,6 +222,8 @@ Formas de los objetos que devuelve la API. Las fechas son textos en formato ISO.
 | --- | --- | --- | --- |
 | GET | `/health` | Confirma que la API responde | 200 `{ "status": "ok" }` |
 | GET | `/tags` | Amenities disponibles, ordenados por nombre. Se usan para el filtro del listado y para el formulario de propiedad (que envía los `id`). | 200 `[{ id, tag }]` |
+| GET | `/zonas` | Zonas que se pueden elegir en una alerta. Salen de las propiedades cargadas, sin contar los borradores. | 200 `["Centro", ...]` |
+| GET | `/docs` | Documentación interactiva (Swagger) de las alertas y del historial de precios | 200 |
 
 ### Propiedades
 
@@ -187,6 +231,7 @@ Formas de los objetos que devuelve la API. Las fechas son textos en formato ISO.
 | --- | --- | --- | --- |
 | GET | `/properties` | Listado de propiedades `PUBLICADA` | 200 `Paginado<Propiedad>` |
 | GET | `/properties/:id` | Detalle con fotos ordenadas, tags e inmobiliaria | 200 `Propiedad` · 404 |
+| GET | `/properties/:id/historial-precios` | Cambios de precio, el más reciente primero. Solo mientras está `PUBLICADA`. | 200 `[Cambio de precio]` · 404 |
 | GET | `/properties/:id/questions` | Consultas de la propiedad, la más reciente primero | 200 `Paginado<Consulta>` · 404 |
 | POST | `/properties/:id/questions` | Crea una consulta | 201 `Consulta` · 400 · 404 |
 | POST | `/properties/:id/visits` | Pide una visita | 201 `Visita` · 400 · 404 · 409 |
@@ -248,6 +293,38 @@ Los filtros de texto no distinguen mayúsculas. Sin `sortBy`, salen primero las 
 ```
 
 - 400 si la calificación no es un entero entre 1 y 5, o si falta el nombre o el contenido.
+
+### Alertas de búsqueda
+
+No piden sesión: quien tiene el código de seguimiento puede ver y manejar la alerta. Un código que no existe responde 404.
+
+| Método | Ruta | Descripción | Respuesta |
+| --- | --- | --- | --- |
+| POST | `/alertas/previsualizar` | Cuenta las propiedades publicadas que hoy cumplen unos criterios | 200 `{ coincidencias }` · 400 |
+| POST | `/alertas` | Guarda una búsqueda. Body: `nombre`, `telefono` y los criterios. | 201 `Alerta` · 400 · 409 |
+| GET | `/alertas/:codigo` | Alerta con `sinVer: { total, publicaciones, bajas }` y `novedades: Paginado<Novedad>`. Filtro `?tipo=BAJA_DE_PRECIO`. Registra la visita. | 200 · 400 · 404 |
+| PUT | `/alertas/:codigo` | Reemplaza los criterios | 200 `Alerta` · 400 · 404 |
+| PATCH | `/alertas/:codigo/estado` | Pausa o reactiva. Body `{ "nuevoEstado": "PAUSADA" }` | 200 `Alerta` · 400 · 404 · 409 |
+| DELETE | `/alertas/:codigo` | Elimina la alerta y sus novedades | 204 · 404 |
+| PATCH | `/alertas/:codigo/novedades/:id/ver` | Marca una novedad como vista | 200 `{ sinVer }` · 404 |
+| PATCH | `/alertas/:codigo/novedades/ver-todas` | Marca todas como vistas | 200 `{ sinVer }` · 404 |
+
+**Criterios**
+
+```json
+{ "operacion": "VENTA", "tipo": "CASA", "moneda": "USD", "precioMin": 80000, "precioMax": 150000, "zonas": ["Ostende"], "ambientesMin": 3, "amenities": [3] }
+```
+
+- `operacion` es obligatoria y hace falta al menos un criterio más.
+- `moneda` es obligatoria si hay un rango de precio. El mínimo no puede superar al máximo.
+- Hasta 5 zonas, que tienen que existir en `GET /zonas`. `amenities` son ids de `GET /tags` y la propiedad debe tener todas.
+- `ambientesMin` es un mínimo: 3 incluye las de 4 y 5.
+
+**Reglas**
+
+- Un teléfono puede tener hasta 5 alertas (409). Se compara solo por sus dígitos.
+- Estados: `ACTIVA <-> PAUSADA` y `VENCIDA -> ACTIVA`. Una alerta activa vence si pasan 90 días sin abrirla.
+- Una alerta solo recibe lo que pasa mientras está activa. Crearla, reactivarla o cambiarle los criterios no genera novedades hacia atrás.
 
 ---
 
@@ -348,6 +425,7 @@ Una propiedad de otro vendedor responde 404, igual que una inexistente. Un id qu
 - Acepta los mismos campos que el alta, todos opcionales. Si llega `tags`, reemplaza la lista completa.
 - 409 si la propiedad está `VENDIDA`, `ALQUILADA` o `CANCELADA`.
 - 409 si tiene visitas `CONFIRMADA`.
+- Si cambia el precio o la moneda, el cambio se guarda en el historial en la misma transacción. Si es una baja en la misma moneda y la propiedad está `PUBLICADA`, genera novedades en las alertas que coinciden.
 
 **Máquina de estados (`PATCH .../estado`)**
 
@@ -362,6 +440,7 @@ VENDIDA, ALQUILADA, CANCELADA -> (finales)
 - 400 si la transición no está permitida, o si el cierre no coincide con la operación (`VENDIDA` solo para `VENTA`, `ALQUILADA` solo para `ALQUILER`).
 - 409 al publicar sin fotos, o al cancelar con visitas `CONFIRMADA`.
 - Cada cambio exitoso agrega un registro al historial y genera una actividad.
+- La primera publicación genera novedades en las alertas que coinciden. Republicar una pausada, no.
 
 **Baja (`DELETE`)**
 

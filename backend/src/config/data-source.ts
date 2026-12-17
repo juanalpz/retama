@@ -23,8 +23,10 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database,
-  // synchronize crea y actualiza las tablas a partir de las entidades al iniciar
-  synchronize: true,
+  // el esquema lo crean y lo actualizan las migraciones que se corren solas al iniciar
+  synchronize: false,
+  migrationsRun: true,
+  migrations: [path.join(__dirname, '..', 'migrations', '*.migration.{ts,js}')],
   // en test se borra el esquema al conectar para arrancar siempre de cero
   dropSchema: isTest,
   logging: false,

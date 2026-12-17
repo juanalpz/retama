@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { HistorialPrecios } from "../components/alertas/HistorialPrecios";
 import { Gallery } from "../components/properties/Gallery";
 import { QuestionsSection } from "../components/properties/QuestionsSection";
 import { VisitRequestModal } from "../components/properties/VisitRequestModal";
@@ -113,6 +114,9 @@ export const PropertyDetailPage = () => {
           )}
 
           {property.descripcion && <p className="mt-6 max-w-2xl whitespace-pre-line leading-relaxed text-stone-700">{property.descripcion}</p>}
+
+          {/* el historial es publico solo mientras la propiedad esta publicada */}
+          {publicada && <HistorialPrecios propertyId={property.id} operacion={property.operacion} />}
 
           <div className="mt-10">
             <QuestionsSection propertyId={property.id} />

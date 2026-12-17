@@ -90,6 +90,10 @@ export interface Property {
   tags?: { id: number; tag: Tag }[];
   agency: Agency;
   historialEstados?: StatusHistory[];
+  // solo en los listados publicos y es true si bajo en los ultimos 30 dias
+  bajoDePrecio?: boolean;
+  // solo en el listado del panel y en las publicadas
+  alertasCoincidentes?: number;
 }
 
 // consulta de un interesado sobre una propiedad
@@ -124,12 +128,66 @@ export interface Review {
 
 export interface Activity {
   id: number;
-  tipo: "COMENTARIO" | "SOLICITUD_VISITA" | "RESENIA" | "CAMBIO_ESTADO";
+  tipo: "COMENTARIO" | "SOLICITUD_VISITA" | "RESENIA" | "CAMBIO_ESTADO" | "ALERTA_PUBLICACION" | "ALERTA_BAJA";
   referenciaId: number;
   referenciaTipo: "pregunta" | "visita" | "resenia" | "propiedad";
   mensaje: string | null;
   leido: boolean;
   fechaCreacion: string;
+}
+
+export type EstadoAlerta = "ACTIVA" | "PAUSADA" | "VENCIDA";
+export type TipoNovedad = "NUEVA_PUBLICACION" | "BAJA_DE_PRECIO";
+
+// criterios de una alerta tal como los espera la api
+export interface Criterios {
+  operacion: Operacion;
+  tipo: TipoPropiedad | null;
+  moneda: Moneda | null;
+  precioMin: number | null;
+  precioMax: number | null;
+  zonas: string[];
+  ambientesMin: number | null;
+  // ids de amenities
+  amenities: number[];
+}
+
+export interface CambioPrecio {
+  id: number;
+  precioAnterior: number;
+  precioNuevo: number;
+  monedaAnterior: Moneda;
+  moneda: Moneda;
+  fecha: string;
+}
+
+export interface Novedad {
+  id: number;
+  tipo: TipoNovedad;
+  vista: boolean;
+  // false si la propiedad ya no esta publicada
+  disponible: boolean;
+  fecha: string;
+  propiedad: Pick<Property, "id" | "titulo" | "operacion" | "precio" | "moneda" | "barrioZona"> & { foto: string | null };
+  // solo en las bajas de precio
+  cambioPrecio: CambioPrecio | null;
+}
+
+export interface Alerta {
+  codigoSeguimiento: string;
+  nombre: string;
+  // solo los ultimos 4 digitos
+  telefono: string;
+  estado: EstadoAlerta;
+  criterios: Omit<Criterios, "amenities"> & { amenities: Tag[] };
+  ultimaVisita: string;
+  createdAt: string;
+}
+
+// alerta abierta con su codigo
+export interface AlertaConNovedades extends Alerta {
+  sinVer: { total: number; publicaciones: number; bajas: number };
+  novedades: Paginated<Novedad>;
 }
 
 // vendedor autenticado, con los datos basicos de su inmobiliaria

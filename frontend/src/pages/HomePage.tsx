@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { GuardarBusquedaModal } from "../components/alertas/GuardarBusquedaModal";
 import { PropertyCard } from "../components/properties/PropertyCard";
 import { DebouncedInput, PropertyFilters } from "../components/properties/PropertyFilters";
 import { Button } from "../components/ui/Button";
@@ -43,6 +45,7 @@ export const HomePage = () => {
   const { state, filters, activeCount, setFilter, toggleTag, setPage, clear } = usePropertySearchParams();
   const { result, loading, error, retry } = useProperties(filters);
   const tags = useTags();
+  const [guardando, setGuardando] = useState(false);
 
   // al cambiar de pagina se vuelve al listado para ver los resultados nuevos
   const goToPage = (page: number) => {
@@ -120,16 +123,21 @@ export const HomePage = () => {
             </p>
           </div>
 
-          <label className="flex items-center gap-2 whitespace-nowrap text-sm text-stone-600">
-            Ordenar
-            <Select className="h-10 w-auto" value={state.orden} onChange={(event) => setFilter("orden", event.target.value)}>
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" className="h-10" onClick={() => setGuardando(true)}>
+              Guardar esta búsqueda
+            </Button>
+            <label className="flex items-center gap-2 whitespace-nowrap text-sm text-stone-600">
+              Ordenar
+              <Select className="h-10 w-auto" value={state.orden} onChange={(event) => setFilter("orden", event.target.value)}>
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          </div>
         </div>
 
         {/* en escritorio los filtros van en una columna fija a la izquierda */}
@@ -204,6 +212,8 @@ export const HomePage = () => {
           <img src="/fotos/foto-04.jpg" alt="" aria-hidden="true" className="hidden h-full min-h-64 w-full object-cover md:block" />
         </div>
       </section>
+
+      {guardando && <GuardarBusquedaModal filtros={state} tags={tags} onClose={() => setGuardando(false)} />}
     </>
   );
 };

@@ -4,6 +4,7 @@
  * vendedor tiene que saber.
  */
 
+import { EntityManager } from "typeorm";
 import { activityRepository } from "../repositories/activity.repository";
 import { Activity } from "../entities/activity.entity";
 import { ServiceResult, fail } from "../utils/result.utils";
@@ -18,10 +19,11 @@ class ActivityService {
    * al crear una consulta, una visita o una reseña, y al cambiar el estado de una propiedad.
    *
    * @param sellerId id del vendedor al que se le avisa
-   * @param tipo tipo de evento: COMENTARIO, SOLICITUD_VISITA, RESENIA o CAMBIO_ESTADO
+   * @param tipo tipo de evento: COMENTARIO, SOLICITUD_VISITA, RESENIA, CAMBIO_ESTADO, ALERTA_PUBLICACION o ALERTA_BAJA
    * @param referenciaId id del registro que origino el evento
    * @param referenciaTipo que es ese registro: pregunta, visita, resenia o propiedad
    * @param mensaje texto que se muestra en el feed
+   * @param manager transaccion en la que se guarda y es opcional
    * @returns la actividad creada, sin leer
    */
   async notify(
@@ -29,7 +31,8 @@ class ActivityService {
     tipo: string,
     referenciaId: number,
     referenciaTipo: string,
-    mensaje: string
+    mensaje: string,
+    manager?: EntityManager
   ): Promise<Activity> {
     return activityRepository.create({
       seller: { id: sellerId },
@@ -37,7 +40,7 @@ class ActivityService {
       referenciaId,
       referenciaTipo,
       mensaje
-    });
+    }, manager);
   }
 
   /**

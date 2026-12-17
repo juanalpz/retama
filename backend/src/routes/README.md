@@ -13,6 +13,8 @@ que `src/app.ts` monta bajo `/api`.
 | `/health` | `healthRouter` | `health.routes.ts` | no |
 | `/properties` | `propertyRouter` | `property.routes.ts` | no |
 | `/tags` | `tagRouter` | `property.routes.ts` | no |
+| `/zonas` | `zonaRouter` | `property.routes.ts` | no |
+| `/alertas` | `alertaRouter` | `alerta.routes.ts` | no, usa el código de seguimiento |
 | `/agencies` | `agencyRouter` | `agency.routes.ts` | no |
 | `/auth` | `router` (default) | `auth.routes.ts` | solo `/auth/me` |
 | `/vendedor/inmobiliaria` | `router` (default) | `agency.routes.ts` | sí |
@@ -43,8 +45,8 @@ rutas con `router.use(authenticateToken, authorizeRoles(...))`.
 
 ## Cómo agregar un recurso nuevo (ej. `foo`)
 
-1. **Entidad** — `src/entities/foo.entity.ts`. Como la conexión usa
-   `synchronize: true`, la tabla se crea sola al reiniciar.
+1. **Entidad** — `src/entities/foo.entity.ts`, y una migración en
+   `src/migrations` que cree la tabla. Se aplica sola al reiniciar.
 2. **Schema** — `src/schemas/foo.schema.ts`: las reglas del body con Zod.
 3. **Repository** — `src/repositories/foo.repository.ts`: una clase `FooRepository`
    con un getter privado que resuelve `AppDataSource.getRepository(Foo)` y

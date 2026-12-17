@@ -3,10 +3,13 @@
  * app.ts lo monta bajo /api. ver README.md de esta carpeta para agregar un recurso nuevo.
  */
 import { Router } from "express";
+import swaggerUi from "swagger-ui-express";
+import { openapi } from "../docs/openapi";
 
 // routers públicos
 import { healthRouter } from "./health.routes";
-import { propertyRouter, tagRouter } from "./property.routes";
+import { propertyRouter, tagRouter, zonaRouter } from "./property.routes";
+import { alertaRouter } from "./alerta.routes";
 import { agencyRouter } from "./agency.routes";
 
 // routers de autenticación
@@ -29,6 +32,11 @@ router.use("/health", healthRouter);
 router.use("/properties", propertyRouter);
 router.use("/agencies", agencyRouter);
 router.use("/tags", tagRouter);
+router.use("/zonas", zonaRouter);
+router.use("/alertas", alertaRouter);
+
+// documentacion interactiva con swagger
+router.use("/docs", swaggerUi.serve, swaggerUi.setup(openapi));
 
 // =================================================================================
 // 2. rutas de autenticación

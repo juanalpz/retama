@@ -55,4 +55,5 @@ Cada parte tiene su propia suite y se corre con `npm test` desde su carpeta:
 
 - [Consigna del TPO](docs/consigna-tpo.md)
 - [Documentación de la API](docs/api-documentation.md): endpoints, cuerpos de los pedidos y forma de las respuestas
+- [Guion de la demo de alertas de búsqueda](DEMO.md) y los [pedidos que la acompañan](request.http)
 - [Cómo levantar el backend](backend/README.md)

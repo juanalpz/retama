@@ -2,7 +2,7 @@
  * helpers para mostrar datos de la api en pantalla.
  */
 
-import type { Moneda, Operacion, Property, TipoPropiedad } from "../types/api";
+import type { CambioPrecio, Moneda, Operacion, Property, TipoPropiedad } from "../types/api";
 
 // nombre para mostrar de cada tipo de propiedad
 export const TIPO_LABELS: Record<TipoPropiedad, string> = {
@@ -30,6 +30,15 @@ export const formatPrice = (precio: number, moneda: Moneda, operacion?: Operacio
   const importe = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(precio);
   return `${moneda} ${importe}${operacion === "ALQUILER" ? "/mes" : ""}`;
 };
+
+/**
+ * calcula cuanto cambio un precio
+ *
+ * @param cambio cambio de precio en una misma moneda
+ * @returns el porcentaje con su signo y hasta un decimal
+ */
+export const porcentajeCambio = (cambio: CambioPrecio): string =>
+  new Intl.NumberFormat("es-AR", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" }).format(cambio.precioNuevo / cambio.precioAnterior - 1);
 
 /**
  * elige la foto que representa a una propiedad en los listados.

@@ -1,0 +1,116 @@
+# casos de la demo que no se pueden mostrar desde la pantalla
+# se ejecuta con la extension REST Client de vs code o con el cliente http de webstorm
+# antes hay que cargar el seed y los pedidos van en orden
+#
+# con docker la api queda en el puerto 8080 y en desarrollo en el 3000
+
+@base = http://localhost:8081/api
+# @base = http://localhost:3000/api
+
+# alerta activa y alerta pausada que deja el seed
+@activa = 7c1e94d2a6b05f38e1d47a9c
+@pausada = 3f77daf85b677eff2c06dc4e
+
+### ------------------------------------------------------------------
+### validaciones del servidor
+### ------------------------------------------------------------------
+
+### 1. solo la operacion no alcanza y responde 400
+POST {{base}}/alertas/previsualizar
+Content-Type: application/json
+
+{ "operacion": "VENTA" }
+
+### 2. rango de precio sin moneda responde 400
+POST {{base}}/alertas/previsualizar
+Content-Type: application/json
+
+{ "operacion": "VENTA", "precioMax": 150000 }
+
+### 3. maximo menor al minimo responde 400
+POST {{base}}/alertas/previsualizar
+Content-Type: application/json
+
+{ "operacion": "VENTA", "moneda": "USD", "precioMin": 200000, "precioMax": 100000 }
+
+### 4. mas de cinco zonas responde 400
+POST {{base}}/alertas/previsualizar
+Content-Type: application/json
+
+{ "operacion": "VENTA", "zonas": ["Centro", "Ostende", "Golf", "Cariló", "Pinamar Norte", "Valeria del Mar"] }
+
+### 5. una zona que no existe responde 400
+POST {{base}}/alertas/previsualizar
+Content-Type: application/json
+
+{ "operacion": "VENTA", "zonas": ["Mordor"] }
+
+### 6. sexta alerta de un mismo telefono escrito distinto responde 409
+POST {{base}}/alertas
+Content-Type: application/json
+
+{ "nombre": "Raúl Benítez", "telefono": "(2254) 55-1005", "operacion": "VENTA", "tipo": "CASA" }
+
+### 7. pausar una alerta que ya esta pausada responde 409
+# si se reactivo durante la demo el primer pedido la pausa y el segundo responde 409
+PATCH {{base}}/alertas/{{pausada}}/estado
+Content-Type: application/json
+
+{ "nuevoEstado": "PAUSADA" }
+
+### 8. el interesado no puede vencer su alerta y responde 400
+PATCH {{base}}/alertas/{{activa}}/estado
+Content-Type: application/json
+
+{ "nuevoEstado": "VENCIDA" }
+
+### ------------------------------------------------------------------
+### permisos
+### ------------------------------------------------------------------
+
+### 9. un codigo que no existe responde 404
+GET {{base}}/alertas/000000000000000000000000
+
+### 10. el id interno de una alerta no sirve como codigo y responde 404
+GET {{base}}/alertas/1
+
+### 11. una novedad de otra alerta responde 404
+# la novedad 1 es de la alerta vencida
+PATCH {{base}}/alertas/{{activa}}/novedades/1/ver
+
+### 12. el historial de precios de un borrador responde 404
+GET {{base}}/properties/9/historial-precios
+
+### 13. cambiar un precio sin sesion responde 401
+PUT {{base}}/vendedor/propiedades/12
+Content-Type: application/json
+
+{ "precio": 1000 }
+
+### 14. ingreso con otra vendedora
+# @name maria
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "maria@urbana.com", "password": "123456" }
+
+###
+@tokenMaria = {{maria.response.body.token}}
+
+### 15. cambiar el precio de una propiedad ajena responde 404
+PUT {{base}}/vendedor/propiedades/12
+Authorization: Bearer {{tokenMaria}}
+Content-Type: application/json
+
+{ "precio": 1000 }
+
+### ------------------------------------------------------------------
+### pedidos simultaneos
+### ------------------------------------------------------------------
+
+# dos ediciones de precio a la vez se mandan con el script
+# node backend/scripts/edicion-simultanea.mjs
+#
+# despues este pedido muestra que cada cambio arranca en el precio que dejo el anterior
+### 16. historial de precios de la propiedad editada
+GET {{base}}/properties/14/historial-precios

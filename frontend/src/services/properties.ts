@@ -2,7 +2,7 @@
  * llamadas a la api del catalogo publico de propiedades y de amenities.
  */
 
-import type { Paginated, Property, Tag } from "../types/api";
+import type { CambioPrecio, Paginated, Property, Tag } from "../types/api";
 import { http } from "./http";
 
 // filtros del listado publico. todos son opcionales y se combinan.
@@ -52,6 +52,29 @@ export const listProperties = async (filters: PropertyFilters, signal?: AbortSig
  */
 export const getProperty = async (id: number | string, signal?: AbortSignal): Promise<Property> => {
   const response = await http.get<Property>(`/properties/${id}`, { signal });
+  return response.data;
+};
+
+/**
+ * pide los cambios de precio de una propiedad publicada
+ *
+ * @param id id de la propiedad
+ * @param signal permite cancelar el pedido y es opcional
+ * @returns los cambios del mas reciente al mas viejo
+ */
+export const getPriceHistory = async (id: number, signal?: AbortSignal): Promise<CambioPrecio[]> => {
+  const response = await http.get<CambioPrecio[]>(`/properties/${id}/historial-precios`, { signal });
+  return response.data;
+};
+
+/**
+ * pide las zonas que se pueden elegir en una alerta
+ *
+ * @param signal permite cancelar el pedido y es opcional
+ * @returns los nombres en orden alfabetico
+ */
+export const listZonas = async (signal?: AbortSignal): Promise<string[]> => {
+  const response = await http.get<string[]>("/zonas", { signal });
   return response.data;
 };
 

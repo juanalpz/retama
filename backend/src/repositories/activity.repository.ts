@@ -2,7 +2,7 @@
  * acceso a datos del feed de actividad del vendedor.
  */
 
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
 import { AppDataSource } from "../config/data-source";
 import { Activity } from "../entities/activity.entity";
 import { Seller } from "../entities/seller.entity";
@@ -24,6 +24,7 @@ class ActivityRepository {
    * guarda un evento nuevo en el feed. siempre arranca sin leer.
    *
    * @param data vendedor (o su id), tipo, referenciaId, referenciaTipo y mensaje (opcional)
+   * @param manager transaccion en la que se guarda y es opcional
    * @returns la actividad guardada, con su id y su fecha
    */
   async create(data: {
@@ -32,8 +33,8 @@ class ActivityRepository {
     referenciaId: number;
     referenciaTipo: string;
     mensaje?: string;
-  }): Promise<Activity> {
-    const activity = this.repository.create({
+  }, manager: EntityManager = AppDataSource.manager): Promise<Activity> {
+    const activity = manager.create(Activity, {
       seller: data.seller as Seller,
       tipo: data.tipo,
       referenciaId: data.referenciaId,
@@ -41,7 +42,7 @@ class ActivityRepository {
       mensaje: data.mensaje || null,
       leido: false
     });
-    return this.repository.save(activity);
+    return manager.save(activity);
   }
 
   /**

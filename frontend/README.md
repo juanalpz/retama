@@ -37,6 +37,7 @@ Los tests corren con Vitest y Testing Library en un navegador simulado (jsdom): 
 | `tests/routing-auth.test.tsx` | Ruteo y layouts, rutas protegidas, registro, login y sesión |
 | `tests/public.test.tsx` | Inicio (filtros en la URL, búsqueda, orden, paginado), detalle, consultas, pedido de visita, sitio de la inmobiliaria y reseñas |
 | `tests/panel.test.tsx` | Mis propiedades, ciclo de vida, formulario y fotos, datos de la inmobiliaria, visitas, consultas, actividad y reportes |
+| `tests/alertas.test.tsx` | Guardar una búsqueda, página de la alerta, historial de precios, etiqueta de baja y coincidencias en el panel |
 | `tests/utils.test.ts` | Acciones por estado, validación del formulario de propiedad, formato y los hooks `usePolling` y `useSubmitLock` |
 
 `npm run test:watch` los deja corriendo y repite los afectados al guardar un archivo. `npx tsc -p tests/tsconfig.json` verifica los tipos de los tests.
@@ -47,6 +48,7 @@ Los tests corren con Vitest y Testing Library en un navegador simulado (jsdom): 
 | --- | --- | --- |
 | Listado de propiedades | `/` | no |
 | Detalle de propiedad, consultas y pedido de visita | `/propiedades/:id` | no |
+| Alerta de búsqueda con sus novedades | `/alertas/:codigo` | no |
 | Directorio de inmobiliarias | `/inmobiliarias` | no |
 | Sitio de la inmobiliaria y reseñas | `/inmobiliarias/:id` | no |
 | Ingreso y registro | `/login`, `/registro` | no |
@@ -68,17 +70,18 @@ public/
 src/
   components/
     agency/      # formulario de reseña
+    alertas/     # guardar búsqueda, criterios, novedades e historial de precios
     layout/      # layout público, layout del panel y ruta protegida
     panel/       # piezas del panel: fila de propiedad, formulario, gestor de fotos
     properties/  # tarjeta, filtros, galería, consultas y pedido de visita
-    ui/          # piezas reutilizables: botón, campos, modal, confirmación, paginador, estados
+    ui/          # piezas reutilizables: botón, campos, modal, confirmación, paginador, estados, avisos
   config/        # variables de entorno
   context/       # sesión (AuthContext) y contador de actividad sin leer (UnreadContext)
   hooks/         # useAuth, useApi, usePolling, useProperties, useTags, usePropertySearchParams
   pages/         # una página por ruta; las del panel están en pages/panel
-  services/      # única capa que habla con la API (http, session, auth, properties, agencies, panel)
+  services/      # única capa que habla con la API (http, session, auth, properties, agencies, panel, alertas)
   types/         # tipos de las respuestas de la API
-  utils/         # formato, fechas, estados y lógica del formulario de propiedad
+  utils/         # formato, fechas, estados y lógica del formulario de propiedad y de los criterios
   App.tsx        # ruteo
   index.css      # Tailwind y tema (paleta del sitio)
 tests/           # tests de la aplicación (ver la sección Tests)

@@ -10,7 +10,9 @@
     "start": "node dist/server.js",
     "seed": "ts-node src/seeds/seed.ts",
     "test": "node --require ts-node/register/transpile-only --test tests/api.test.ts",
-    "seed:prod": "node dist/seeds/seed.js"
+    "seed:prod": "node dist/seeds/seed.js",
+    "migration:run": "typeorm-ts-node-commonjs migration:run -d src/config/data-source.ts",
+    "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/config/data-source.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -20,6 +22,7 @@
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",
+    "swagger-ui-express": "^5.0.1",
     "typeorm": "^0.3.27",
     "zod": "^4.6.5"
   },
@@ -29,6 +32,7 @@
     "@types/express": "^5.0.3",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.3.0",
+    "@types/swagger-ui-express": "^4.1.8",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.2"

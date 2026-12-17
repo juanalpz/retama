@@ -56,6 +56,7 @@ export const PropertyCard = ({ property }: { property: Property }) => {
         <div className="absolute left-3 top-3 flex gap-1.5">
           <span className="whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-xs font-medium text-brand-700">{OPERACION_LABELS[property.operacion]}</span>
           {isNew(property) && <span className="rounded-full bg-brand-700 px-2.5 py-1 text-xs font-medium text-white">Nueva</span>}
+          {property.bajoDePrecio && <span className="whitespace-nowrap rounded-full bg-brand-300 px-2.5 py-1 text-xs font-medium text-brand-900">Bajó de precio</span>}
         </div>
       </div>
 

@@ -60,7 +60,7 @@ export const DebouncedInput = ({ value, onCommit, type = "text", placeholder, in
  * @param props active (si esta elegida), onClick y el texto como children
  * @returns el boton
  */
-const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) => (
+export const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) => (
   <button
     type="button"
     aria-pressed={active}
@@ -88,14 +88,14 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 // opciones de los filtros que se eligen con pastillas
-const TIPOS = [
+export const TIPOS = [
   { value: "", label: "Todos" },
   { value: "CASA", label: "Casa" },
   { value: "DEPARTAMENTO", label: "Departamento" },
   { value: "TERRENO", label: "Terreno" },
   { value: "COMERCIAL", label: "Local" },
 ];
-const AMBIENTES = ["", "1", "2", "3", "4", "5"];
+export const AMBIENTES = ["", "1", "2", "3", "4", "5"];
 
 /**
  * panel de filtros del listado de propiedades: tipo, zona, ambientes, rango

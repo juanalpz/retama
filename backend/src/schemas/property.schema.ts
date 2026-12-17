@@ -6,8 +6,8 @@
 import { z } from 'zod';
 import { TIPOS_PROPIEDAD } from '../utils/property-type.utils';
 
-const tiposOperacion = ['VENTA', 'ALQUILER'] as const;
-const tiposMoneda = ['ARS', 'USD'] as const;
+export const tiposOperacion = ['VENTA', 'ALQUILER'] as const;
+export const tiposMoneda = ['ARS', 'USD'] as const;
 
 // todos los estados que puede tener una propiedad
 export const PROPERTY_STATES = ['BORRADOR', 'PUBLICADA', 'PAUSADA', 'RESERVADA', 'VENDIDA', 'ALQUILADA', 'CANCELADA'] as const;
@@ -35,7 +35,7 @@ export const VALID_TRANSITIONS: Record<string, string[]> = {
  * @param nombre nombre del campo, para armar los mensajes de error
  * @returns el schema de zod para ese campo
  */
-const enteroPositivoOpcional = (nombre: string) =>
+export const enteroPositivoOpcional = (nombre: string) =>
   z.number({ error: `${nombre} debe ser un número` })
     .int(`${nombre} debe ser un número entero`)
     .positive(`${nombre} debe ser mayor a 0`)

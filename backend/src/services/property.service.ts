@@ -10,6 +10,9 @@ import { Tag } from "../entities/tag.entity";
 import * as agencyServicePrivate from "./agency.service";
 import { VALID_TRANSITIONS } from "../schemas/property.schema";
 import { activityService } from "./activity.service";
+import { alertaService } from "./alerta.service";
+import { alertaRepository } from "../repositories/alerta.repository";
+import { HistorialPrecio } from "../entities/historial-precio.entity";
 import { tipoToId } from "../utils/property-type.utils";
 import { ServiceResult, fail } from "../utils/result.utils";
 
@@ -53,6 +56,27 @@ class PropertyService {
    */
   getTags(): Promise<Tag[]> {
     return propertyRepository.findAllTags();
+  }
+
+  /**
+   * lista las zonas que se pueden elegir en una alerta
+   *
+   * @returns los nombres de las zonas en orden alfabetico
+   */
+  getZonas(): Promise<string[]> {
+    return propertyRepository.findZonas();
+  }
+
+  /**
+   * historial de precios de una propiedad publicada
+   *
+   * @param id id de la propiedad
+   * @returns los cambios del mas reciente al mas viejo o null si no existe o no esta publicada
+   */
+  async getPriceHistory(id: number): Promise<HistorialPrecio[] | null> {
+    const property = await propertyRepository.findById(id);
+    if (property?.estado !== 'PUBLICADA') return null;
+    return propertyRepository.findPriceHistory(id);
   }
 
   // ------------------------------------------------------------------
@@ -112,7 +136,14 @@ class PropertyService {
   async getSellerProperties(sellerId: number, estado: string | undefined, page: number, limit: number): Promise<PaginatedResult<Property> | null> {
     const agency = await agencyServicePrivate.getAgencyProfileBySellerId(sellerId);
     if (!agency) return null;
-    return propertyRepository.findAllByAgencyId(agency.id, estado, page, limit);
+
+    const result = await propertyRepository.findAllByAgencyId(agency.id, estado, page, limit);
+    // el vendedor solo recibe la cantidad de alertas y nunca los datos de los interesados
+    const coincidentes = await alertaRepository.countCoincidentes(result.data.map(p => p.id));
+    for (const property of result.data) {
+      if (property.estado === 'PUBLICADA') property.alertasCoincidentes = coincidentes.get(property.id) ?? 0;
+    }
+    return result;
   }
 
   /**
@@ -184,14 +215,20 @@ class PropertyService {
       }
     }
 
+    let cambioPrecio: HistorialPrecio | null = null;
     if (Object.keys(updateData).length > 0) {
-      await propertyRepository.updateProperty(propertyId, updateData);
+      cambioPrecio = await propertyRepository.updateWithPriceHistory(propertyId, updateData);
     }
 
     // si llegaron tags se reemplaza la lista completa
     if (data.tags !== undefined) {
       await propertyRepository.deleteTagsByPropertyId(propertyId);
       await this.replaceTags(property, data.tags);
+    }
+
+    // va despues de los tags porque las alertas tambien miran las amenities
+    if (cambioPrecio?.novedadesPendientes) {
+      await alertaService.generarNovedades({ tipo: 'BAJA_DE_PRECIO', id: cambioPrecio.id });
     }
 
     const updatedProperty = await propertyRepository.findById(propertyId);
@@ -467,10 +504,14 @@ class PropertyService {
 
     await propertyRepository.updateProperty(property.id, { estado: nuevoEstado } as Partial<Property>);
 
-    await propertyRepository.createStatusLog({
+    // solo la primera publicacion genera novedades y republicar una pausada no
+    const primeraPublicacion = estadoViejo === 'BORRADOR' && nuevoEstado === 'PUBLICADA';
+
+    const log = await propertyRepository.createStatusLog({
       property: { id: property.id } as Property,
       estadoViejo,
-      estadoNuevo: nuevoEstado
+      estadoNuevo: nuevoEstado,
+      novedadesPendientes: primeraPublicacion
     });
 
     await activityService.notify(
@@ -480,6 +521,10 @@ class PropertyService {
       "propiedad",
       `El estado de la propiedad "${property.titulo}" cambió de ${estadoViejo} a ${nuevoEstado}`
     );
+
+    if (primeraPublicacion) {
+      await alertaService.generarNovedades({ tipo: 'NUEVA_PUBLICACION', id: log.id });
+    }
   }
 }
 

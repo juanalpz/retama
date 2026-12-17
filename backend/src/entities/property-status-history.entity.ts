@@ -20,6 +20,10 @@ export class PropertyStatusHistory {
   @Column({ name: 'estado_nuevo', type: "varchar", length: 30 })
   estadoNuevo!: string;
 
+  // queda en true hasta que se generan las novedades de una primera publicacion
+  @Column({ name: 'novedades_pendientes', type: "boolean", default: false, select: false })
+  novedadesPendientes!: boolean;
+
   @CreateDateColumn({ name: 'fecha_cambio' })
   fechaCambio!: Date;
 }

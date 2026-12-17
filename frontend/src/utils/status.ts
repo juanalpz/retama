@@ -3,7 +3,7 @@
  * la interfaz ofrece solo las transiciones validas, pero quien decide es el backend.
  */
 
-import type { EstadoPropiedad, EstadoVisita, Operacion } from "../types/api";
+import type { EstadoAlerta, EstadoPropiedad, EstadoVisita, Operacion } from "../types/api";
 
 export const PROPERTY_STATUS_LABELS: Record<EstadoPropiedad, string> = {
   BORRADOR: "Borrador",
@@ -23,6 +23,12 @@ export const VISIT_STATUS_LABELS: Record<EstadoVisita, string> = {
   RECHAZADA: "Rechazada",
 };
 
+export const ALERTA_STATUS_LABELS: Record<EstadoAlerta, string> = {
+  ACTIVA: "Activa",
+  PAUSADA: "Pausada",
+  VENCIDA: "Vencida",
+};
+
 // clases de color de la etiqueta de cada estado
 export const STATUS_STYLES: Record<string, string> = {
   BORRADOR: "bg-stone-100 text-stone-600",
@@ -36,6 +42,8 @@ export const STATUS_STYLES: Record<string, string> = {
   CONFIRMADA: "bg-brand-100 text-brand-700",
   REALIZADA: "bg-brand-700 text-white",
   RECHAZADA: "bg-red-50 text-red-700",
+  ACTIVA: "bg-brand-100 text-brand-700",
+  VENCIDA: "bg-red-50 text-red-700",
 };
 
 // estados en los que una propiedad ya no se puede editar

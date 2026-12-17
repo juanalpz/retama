@@ -7,6 +7,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { propertyService } from "../services/property.service";
+import { toCambioPrecioDTO } from "../services/alerta.service";
 import { questionService } from "../services/question.service";
 import { visitService } from "../services/visit.service";
 import { parsePagination, parseNumberParam } from "../utils/pagination.utils";
@@ -74,6 +75,36 @@ class PropertyController {
   async listTags(_request: Request, response: Response): Promise<void> {
     const tags = await propertyService.getTags();
     response.json(tags);
+  }
+
+  /**
+   * lista las zonas que se pueden elegir en una alerta
+   *
+   * @param _request peticion http que no se usa
+   * @param response respuesta http
+   * @returns 200 con los nombres en orden alfabetico
+   */
+  async listZonas(_request: Request, response: Response): Promise<void> {
+    response.json(await propertyService.getZonas());
+  }
+
+  /**
+   * lista los cambios de precio de una propiedad publicada
+   *
+   * @param request id de la propiedad en la ruta
+   * @param response respuesta http
+   * @returns 200 con los cambios del mas reciente al mas viejo o 404 si no existe o no esta publicada
+   */
+  async getPriceHistory(request: Request, response: Response): Promise<void> {
+    const id = toId(request.params.id);
+    const historial = isNaN(id) ? null : await propertyService.getPriceHistory(id);
+
+    if (!historial) {
+      response.status(404).json({ error: "Propiedad no encontrada" });
+      return;
+    }
+
+    response.json(historial.map(toCambioPrecioDTO));
   }
 
   /**

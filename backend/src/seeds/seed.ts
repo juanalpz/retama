@@ -22,8 +22,10 @@ import { Visit } from "../entities/visit.entity";
 import { Review } from "../entities/review.entity";
 import { Activity } from "../entities/activity.entity";
 import { PropertyStatusHistory } from "../entities/property-status-history.entity";
+import { HistorialPrecio } from "../entities/historial-precio.entity";
 import { hashPassword } from "../utils/auth.utils";
 import { tipoToId } from "../utils/property-type.utils";
+import { cargarAlertas, propiedadesExtra } from "./alertas.seed";
 
 const DIA = 24 * 60 * 60 * 1000;
 
@@ -40,7 +42,7 @@ const FOTOS_LOCALES = 20;
 
 const TAGS = ["Cochera", "Apto mascotas", "Pileta", "Seguridad 24hs", "Balcón", "Gimnasio", "Parrilla", "Apto profesional"];
 
-interface PropiedadSeed {
+export interface PropiedadSeed {
   titulo: string;
   descripcion: string;
   tipo: string;
@@ -60,6 +62,10 @@ interface PropiedadSeed {
   historial: [string, number][];
   // hace cuantos dias se creo
   creada: number;
+  // precios anteriores al actual y hace cuantos dias se dejo cada uno
+  precios?: [number, number][];
+  // sin consultas ni visitas porque solo suma volumen al listado
+  soloListado?: boolean;
 }
 
 interface InmobiliariaSeed {
@@ -105,7 +111,7 @@ const INMOBILIARIAS: InmobiliariaSeed[] = [
     direccion: "Espora 1410, Valeria del Mar", telefono: "02254-48-2222",
     propiedades: [
       { titulo: "Depto 1 dormitorio a metros de la playa", descripcion: "Departamento en planta baja con patio propio y parrilla.", tipo: "DEPARTAMENTO", operacion: "ALQUILER", precio: 350, moneda: "USD", direccion: "Azopardo 210", zona: "Valeria del Mar", total: 48, cubierta: 40, ambientes: 2, dormitorios: 1, banios: 1, antiguedad: 10, tags: ["Parrilla", "Apto mascotas"], historial: [["PUBLICADA", 18]], creada: 19 },
-      { titulo: "Chalet clásico con jardín", descripcion: "Chalet de ladrillo a la vista con amplio jardín y cochera.", tipo: "CASA", operacion: "VENTA", precio: 210000, moneda: "USD", direccion: "Corbeta Uruguay 950", zona: "Valeria del Mar", total: 700, cubierta: 180, ambientes: 5, dormitorios: 4, banios: 3, antiguedad: 30, tags: ["Cochera", "Pileta"], historial: [["PUBLICADA", 33]], creada: 35 },
+      { titulo: "Chalet clásico con jardín", descripcion: "Chalet de ladrillo a la vista con amplio jardín y cochera.", tipo: "CASA", operacion: "VENTA", precio: 210000, moneda: "USD", direccion: "Corbeta Uruguay 950", zona: "Valeria del Mar", total: 700, cubierta: 180, ambientes: 5, dormitorios: 4, banios: 3, antiguedad: 30, tags: ["Cochera", "Pileta"], historial: [["PUBLICADA", 33]], creada: 35, precios: [[225000, 14]] },
       { titulo: "Oficina en planta alta", descripcion: "Oficina de dos ambientes con recepción, apta profesional.", tipo: "COMERCIAL", operacion: "ALQUILER", precio: 450000, moneda: "ARS", direccion: "Espora 1200", zona: "Valeria del Mar", total: 45, cubierta: 45, ambientes: 2, banios: 1, antiguedad: 6, tags: ["Apto profesional"], historial: [["PUBLICADA", 100], ["RESERVADA", 65], ["ALQUILADA", 58]], creada: 101 },
     ],
     resenias: [
@@ -119,7 +125,7 @@ const INMOBILIARIAS: InmobiliariaSeed[] = [
     descripcion: "Venta de terrenos y casas en Ostende y Cariló.",
     direccion: "Av. Víctor Hugo 500, Ostende", telefono: "02254-48-3333",
     propiedades: [
-      { titulo: "Lote en Cariló entre pinos", descripcion: "Terreno de 1200 m² sobre calle de arena, con mensura al día.", tipo: "TERRENO", operacion: "VENTA", precio: 150000, moneda: "USD", direccion: "Cerezo 800", zona: "Cariló", total: 1200, tags: [], historial: [["PUBLICADA", 22]], creada: 24 },
+      { titulo: "Lote en Cariló entre pinos", descripcion: "Terreno de 1200 m² sobre calle de arena, con mensura al día.", tipo: "TERRENO", operacion: "VENTA", precio: 150000, moneda: "USD", direccion: "Cerezo 800", zona: "Cariló", total: 1200, tags: [], historial: [["PUBLICADA", 22]], creada: 24, precios: [[165000, 6]] },
       { titulo: "Casa moderna con pileta climatizada", descripcion: "Casa minimalista de cuatro dormitorios con pileta climatizada y gimnasio.", tipo: "CASA", operacion: "VENTA", precio: 390000, moneda: "USD", direccion: "Avutarda 300", zona: "Cariló", total: 1000, cubierta: 260, ambientes: 6, dormitorios: 4, banios: 4, antiguedad: 3, tags: ["Pileta", "Gimnasio", "Seguridad 24hs", "Cochera"], historial: [["PUBLICADA", 9]], creada: 10 },
     ],
     resenias: [
@@ -143,7 +149,7 @@ async function seed(): Promise<void> {
   try {
     // 1. se vacian todas las tablas y se reinician los ids para arrancar siempre igual
     await AppDataSource.query(`
-      TRUNCATE TABLE actividades, propiedades_cambios_logs, visitas, preguntas_propiedad,
+      TRUNCATE TABLE novedades, historial_precios, alertas_tags, alertas, actividades, propiedades_cambios_logs, visitas, preguntas_propiedad,
         propiedades_tags, propiedades_fotos, propiedades, tags, resenias_inmobiliaria,
         inmobiliarias_telefonos, inmobiliarias_correos, inmobiliarias, usuarios
       RESTART IDENTITY CASCADE
@@ -185,7 +191,7 @@ async function seed(): Promise<void> {
       }
 
       // 5. propiedades
-      for (const p of data.propiedades) {
+      for (const p of [...data.propiedades, ...propiedadesExtra(data.email)]) {
         const estadoActual = p.historial.length > 0 ? p.historial[p.historial.length - 1][0] : "BORRADOR";
 
         const property = await manager.save(manager.create(Property, {
@@ -240,8 +246,16 @@ async function seed(): Promise<void> {
           estadoViejo = estadoNuevo;
         }
 
+        // historial de precios con un registro por cada cambio
+        for (const [i, [precioAnterior, hace]] of (p.precios ?? []).entries()) {
+          await manager.save(manager.create(HistorialPrecio, {
+            property, precioAnterior, precioNuevo: p.precios![i + 1]?.[0] ?? p.precio,
+            monedaAnterior: p.moneda, moneda: p.moneda, fechaCambio: haceDias(hace),
+          }));
+        }
+
         // consultas y visitas solo en las publicadas
-        if (estadoActual === "PUBLICADA") {
+        if (estadoActual === "PUBLICADA" && !p.soloListado) {
           const respondida = await manager.save(manager.create(PropertyQuestion, {
             property, nombreSolicitante: "Ana", pregunta: "¿Admite mascotas?",
             respuestaVendedor: "Sí, se aceptan mascotas chicas.", fechaCreacion: haceDias(3),
@@ -290,7 +304,10 @@ async function seed(): Promise<void> {
       }
     }
 
-    console.log(`creadas ${INMOBILIARIAS.length} inmobiliarias, ${totalPropiedades} propiedades y ${TAGS.length} tags.`);
+    // alertas de busqueda con sus novedades
+    const totalAlertas = await cargarAlertas(manager, tags, haceDias);
+
+    console.log(`creadas ${INMOBILIARIAS.length} inmobiliarias, ${totalPropiedades} propiedades, ${TAGS.length} tags y ${totalAlertas} alertas.`);
     console.log("seed completado. vendedor de prueba: juan@inmobiliaria.com / 123456");
   } catch (error) {
     console.error("error cargando los datos de prueba:", error);

@@ -60,6 +60,11 @@ export const PropertyRow = ({ property, busy, onAction, onCancel }: PropertyRowP
             {OPERACION_LABELS[property.operacion]} · {formatPrice(property.precio, property.moneda, property.operacion)}
           </p>
           {property.barrioZona && <p className="text-xs text-stone-500">{property.barrioZona}</p>}
+          {property.alertasCoincidentes !== undefined && (
+            <p className="mt-1 text-xs font-medium text-brand-700">
+              {property.alertasCoincidentes === 1 ? "1 búsqueda guardada coincide" : `${property.alertasCoincidentes} búsquedas guardadas coinciden`}
+            </p>
+          )}
         </div>
       </div>
 

@@ -20,6 +20,8 @@ import { Client } from 'pg';
 import app from '../src/app';
 import { AppDataSource } from '../src/config/data-source';
 import { Tag } from '../src/entities/tag.entity';
+import { alertaRepository } from '../src/repositories/alerta.repository';
+import { alertaService } from '../src/services/alerta.service';
 
 let server: Server;
 let baseUrl = '';
@@ -1141,5 +1143,376 @@ describe('eliminar la inmobiliaria', () => {
     assert.equal((await api('GET', `/agencies/${ctx.agencyA}`)).status, 404);
     assert.equal((await api('GET', `/properties/${ctx.p1}`)).status, 404, 'sus propiedades se van con ella');
     assert.equal((await api('GET', '/agencies')).body.total, 1);
+  });
+});
+
+// ---------------------------------------------------------------------
+describe('alertas de busqueda', () => {
+  // datos que se guardan entre los tests de este bloque
+  const a: any = {};
+  let telefono = 2254000000;
+
+  /**
+   * crea una alerta con un telefono distinto cada vez
+   *
+   * @param extra campos que el test quiere pisar
+   * @returns la respuesta del alta
+   */
+  const alerta = (extra: Record<string, unknown> = {}) =>
+    api('POST', '/alertas', { nombre: 'Lucia', telefono: String(telefono++), operacion: 'VENTA', zonas: ['Ostende'], ...extra });
+
+  /**
+   * crea una casa en venta en ostende con una foto
+   *
+   * @param extra campos que el test quiere pisar
+   * @param publicar false para dejarla en borrador
+   * @returns el id de la propiedad
+   */
+  const casa = async (extra: Record<string, unknown> = {}, publicar = true): Promise<number> => {
+    const res = await api('POST', '/vendedor/propiedades', propiedad({
+      titulo: 'Casa en Ostende', tipoPropiedad: 'CASA', operacion: 'VENTA', precio: 100000, barrioZona: 'Ostende', ambientes: 4, ...extra,
+    }), a.token);
+    const id = res.body.propiedad.id;
+    await api('POST', `/vendedor/propiedades/${id}/fotos`, { url: 'https://example.com/foto.jpg' }, a.token);
+    if (publicar) await estado(id, 'PUBLICADA');
+    return id;
+  };
+
+  /**
+   * cambia el estado de una propiedad
+   *
+   * @param id id de la propiedad
+   * @param nuevoEstado estado nuevo
+   * @returns la respuesta de la api
+   */
+  const estado = (id: number, nuevoEstado: string) => api('PATCH', `/vendedor/propiedades/${id}/estado`, { nuevoEstado }, a.token);
+
+  /**
+   * cambia el precio de una propiedad
+   *
+   * @param id id de la propiedad
+   * @param precio precio nuevo
+   * @param extra otros campos a editar
+   * @returns la respuesta de la api
+   */
+  const precio = (id: number, precio: number, extra: Record<string, unknown> = {}) =>
+    api('PUT', `/vendedor/propiedades/${id}`, { precio, ...extra }, a.token);
+
+  /**
+   * lee las novedades de una alerta
+   *
+   * @param codigo codigo de seguimiento
+   * @returns las novedades como pares de tipo e id de propiedad
+   */
+  const novedades = async (codigo: string): Promise<string[]> =>
+    (await api('GET', `/alertas/${codigo}?limit=50`)).body.novedades.data.map((n: any) => `${n.tipo} ${n.propiedad.id}`);
+
+  /**
+   * cuenta los avisos de alertas en la actividad del vendedor
+   *
+   * @param tipo tipo de actividad
+   * @returns la cantidad de avisos
+   */
+  const avisos = async (tipo: string): Promise<number> => (await api('GET', `/vendedor/actividad?tipo=${tipo}`, undefined, a.token)).body.total;
+
+  before(async () => {
+    const res = await api('POST', '/auth/register', {
+      nombre: 'Caro', apellido: 'Ruiz', email: 'caro@test.com', password: 'secreta3', nombreFantasia: 'Alertas Propiedades',
+    });
+    a.token = res.body.token;
+    // deja ostende como zona valida
+    a.base = await casa({ titulo: 'Casa base' });
+  });
+
+  it('las migraciones dejan el esquema igual al de las entidades', async () => {
+    const pendientes = await AppDataSource.driver.createSchemaBuilder().log();
+    assert.deepEqual(pendientes.upQueries.map((q) => q.query), []);
+  });
+
+  it('previsualiza cuantas propiedades publicadas coinciden', async () => {
+    const res = await api('POST', '/alertas/previsualizar', { operacion: 'VENTA', zonas: ['ostende'], ambientesMin: 4, moneda: 'USD', precioMax: 100000 });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { coincidencias: 1 });
+    const ninguna = await api('POST', '/alertas/previsualizar', { operacion: 'VENTA', zonas: ['Ostende'], ambientesMin: 5 });
+    assert.equal(ninguna.body.coincidencias, 0);
+    assert.deepEqual((await api('GET', '/zonas')).body.includes('Ostende'), true);
+  });
+
+  it('rechaza criterios invalidos con 400', async () => {
+    const casos: [Record<string, unknown>, string][] = [
+      [{ operacion: undefined }, 'operacion'],
+      [{ zonas: [] }, 'body'],
+      [{ precioMax: 10 }, 'moneda'],
+      [{ moneda: 'USD', precioMin: 20, precioMax: 10 }, 'precioMax'],
+      [{ moneda: 'USD', precioMin: 0 }, 'precioMin'],
+      [{ zonas: ['a', 'b', 'c', 'd', 'e', 'f'] }, 'zonas'],
+      [{ tipo: 'CASTILLO' }, 'tipo'],
+      [{ telefono: 'abc' }, 'telefono'],
+      [{ nombre: ' ' }, 'nombre'],
+    ];
+    for (const [extra, campo] of casos) {
+      const res = await alerta(extra);
+      assert.equal(res.status, 400, JSON.stringify(extra));
+      assert.equal(res.body.details[0].field, campo, JSON.stringify(res.body));
+    }
+    assert.equal((await alerta({ zonas: ['Narnia'] })).status, 400);
+    assert.equal((await alerta({ amenities: [99999] })).status, 400);
+  });
+
+  it('el alta devuelve el codigo y no expone el telefono', async () => {
+    const res = await alerta({ telefono: '2254-11-4321' });
+    assert.equal(res.status, 201);
+    assert.match(res.body.codigoSeguimiento, /^[0-9a-f]{24}$/);
+    assert.equal(res.body.telefono, '****4321');
+    assert.ok(!res.text.includes('2254114321'));
+
+    const vista = await api('GET', `/alertas/${res.body.codigoSeguimiento}`);
+    assert.equal(vista.status, 200);
+    assert.ok(!vista.text.includes('2254114321'));
+    assert.equal(vista.body.novedades.total, 0, 'lo que ya estaba publicado no es novedad');
+    assert.equal((await api('GET', '/alertas/no-existe')).status, 404);
+    assert.equal((await api('GET', `/alertas/${res.body.codigoSeguimiento}?tipo=OTRO`)).status, 400);
+    await api('DELETE', `/alertas/${res.body.codigoSeguimiento}`);
+  });
+
+  it('un telefono tiene como maximo 5 alertas aunque lleguen juntas o escritas distinto', async () => {
+    const respuestas = await Promise.all(Array.from({ length: 8 }, (_, i) => alerta({ telefono: i % 2 ? '2254 99-8877' : '2254998877' })));
+    const creadas = respuestas.filter((r) => r.status === 201);
+    assert.equal(creadas.length, 5);
+    assert.equal(respuestas.filter((r) => r.status === 409).length, 3);
+
+    // al eliminar una se libera un lugar
+    assert.equal((await api('DELETE', `/alertas/${creadas[0].body.codigoSeguimiento}`)).status, 204);
+    const otra = await alerta({ telefono: '2254998877' });
+    assert.equal(otra.status, 201);
+    for (const r of [...creadas.slice(1), otra]) await api('DELETE', `/alertas/${r.body.codigoSeguimiento}`);
+  });
+
+  it('publicar avisa solo a las alertas que cumplen todos los criterios', async () => {
+    const tags = ctx.tags;
+    const codigos: Record<string, string> = {};
+    const casos: Record<string, Record<string, unknown>> = {
+      zona: {},
+      completa: { tipo: 'CASA', moneda: 'USD', precioMin: 90000, precioMax: 90000, zonas: ['Ostende', 'Centro'], ambientesMin: 4, amenities: [tags.Pileta, tags.Parrilla] },
+      noOperacion: { operacion: 'ALQUILER' },
+      noTipo: { tipo: 'TERRENO' },
+      noMoneda: { moneda: 'ARS' },
+      noPrecio: { moneda: 'USD', precioMax: 89999 },
+      noZona: { zonas: ['Centro'] },
+      noAmbientes: { ambientesMin: 5 },
+      noAmenities: { amenities: [tags.Pileta, tags.Cochera] },
+    };
+    // centro es una zona valida por la propiedad que ya tiene publicada otro vendedor o esta
+    await casa({ titulo: 'Casa en Centro', barrioZona: 'Centro' });
+    for (const [nombre, extra] of Object.entries(casos)) {
+      const res = await alerta(extra);
+      assert.equal(res.status, 201, `${nombre}: ${res.text}`);
+      codigos[nombre] = res.body.codigoSeguimiento;
+    }
+    Object.assign(a, { codigos, avisosAntes: await avisos('ALERTA_PUBLICACION') });
+    const sinLeer = (await api('GET', '/vendedor/actividad/sin-leer', undefined, a.token)).body.sinLeer;
+
+    a.p = await casa({ titulo: 'Casa nueva', precio: 90000, tags: [tags.Pileta, tags.Parrilla] });
+
+    for (const [nombre, codigo] of Object.entries(codigos)) {
+      assert.deepEqual(await novedades(codigo), nombre.startsWith('no') ? [] : [`NUEVA_PUBLICACION ${a.p}`], nombre);
+    }
+    const feed = await api('GET', '/vendedor/actividad?tipo=ALERTA_PUBLICACION', undefined, a.token);
+    assert.equal(feed.body.total, a.avisosAntes + 1);
+    assert.equal(feed.body.data[0].mensaje, 'Tu propiedad "Casa nueva" le llegó a 2 búsquedas guardadas');
+    // el cambio de estado y el aviso de las alertas suman al contador
+    assert.equal((await api('GET', '/vendedor/actividad/sin-leer', undefined, a.token)).body.sinLeer, sinLeer + 2);
+  });
+
+  it('republicar una propiedad pausada no repite la novedad', async () => {
+    await estado(a.p, 'PAUSADA');
+    const pausada = await api('GET', `/alertas/${a.codigos.zona}`);
+    assert.equal(pausada.body.novedades.data[0].disponible, false);
+    assert.equal(pausada.body.sinVer.total, 0, 'una no disponible no cuenta como sin ver');
+
+    await estado(a.p, 'PUBLICADA');
+    assert.deepEqual(await novedades(a.codigos.zona), [`NUEVA_PUBLICACION ${a.p}`]);
+    assert.equal(await avisos('ALERTA_PUBLICACION'), a.avisosAntes + 1);
+  });
+
+  it('solo una baja en la misma moneda genera novedad y todo queda en el historial', async () => {
+    await precio(a.p, 95000);
+    await precio(a.p, 95000);
+    assert.equal((await novedades(a.codigos.zona)).length, 1, 'una suba no avisa');
+
+    await precio(a.p, 89000);
+    assert.deepEqual(await novedades(a.codigos.zona), [`BAJA_DE_PRECIO ${a.p}`, `NUEVA_PUBLICACION ${a.p}`]);
+    assert.deepEqual(await novedades(a.codigos.noPrecio), [`BAJA_DE_PRECIO ${a.p}`], 'con el precio nuevo entra en el rango');
+    assert.equal((await novedades(a.codigos.completa)).length, 1, 'con el precio nuevo sale del rango');
+
+    await precio(a.p, 500, { moneda: 'ARS' });
+    assert.equal((await novedades(a.codigos.zona)).length, 2, 'un cambio de moneda no avisa');
+
+    const historial = await api('GET', `/properties/${a.p}/historial-precios`);
+    assert.equal(historial.status, 200);
+    assert.deepEqual(historial.body.map((h: any) => [h.precioAnterior, h.monedaAnterior, h.precioNuevo, h.moneda]), [
+      [89000, 'USD', 500, 'ARS'], [95000, 'USD', 89000, 'USD'], [90000, 'USD', 95000, 'USD'],
+    ]);
+    assert.ok(!historial.text.includes('novedadesPendientes'));
+    assert.equal(await avisos('ALERTA_BAJA'), 1);
+
+    const listado = await api('GET', '/properties?limit=50');
+    assert.equal(listado.body.data.find((p: any) => p.id === a.p).bajoDePrecio, true);
+    assert.equal(listado.body.data.find((p: any) => p.id === a.base).bajoDePrecio, false);
+  });
+
+  it('el historial solo se ve en propiedades publicadas', async () => {
+    const borrador = await casa({}, false);
+    await precio(borrador, 50000);
+    assert.equal((await api('GET', `/properties/${borrador}/historial-precios`)).status, 404);
+    assert.equal((await api('GET', '/properties/abc/historial-precios')).status, 404);
+    assert.equal((await novedades(a.codigos.zona)).length, 2, 'un borrador no avisa');
+  });
+
+  it('las ediciones de precio simultaneas quedan encadenadas', async () => {
+    const precios = [99000, 98000, 97000, 96000, 95000, 94000];
+    const res = await Promise.all(precios.map((valor) => precio(a.base, valor)));
+    assert.ok(res.every((r) => r.status === 200));
+
+    const cambios = (await api('GET', `/properties/${a.base}/historial-precios`)).body.reverse();
+    assert.equal(cambios.length, precios.length);
+    assert.equal(cambios[0].precioAnterior, 100000);
+    for (let i = 1; i < cambios.length; i++) assert.equal(cambios[i].precioAnterior, cambios[i - 1].precioNuevo);
+    assert.equal((await api('GET', `/properties/${a.base}`)).body.precio, cambios.at(-1).precioNuevo);
+  });
+
+  it('si falla el registro del historial no se aplica el precio', async () => {
+    await AppDataSource.query('ALTER TABLE historial_precios ADD CONSTRAINT prueba CHECK (precio_nuevo <> 12345)');
+    try {
+      const antes = (await api('GET', `/properties/${a.base}`)).body.precio;
+      assert.equal((await precio(a.base, 12345)).status, 500);
+      assert.equal((await api('GET', `/properties/${a.base}`)).body.precio, antes);
+    } finally {
+      await AppDataSource.query('ALTER TABLE historial_precios DROP CONSTRAINT prueba');
+    }
+  });
+
+  it('un error al generar novedades no rompe la publicacion y se reintenta sin duplicar', async (t) => {
+    const antes = await avisos('ALERTA_PUBLICACION');
+    const falla = t.mock.method(alertaRepository, 'closeEvento', async () => { throw new Error('falla de prueba'); });
+    const id = await casa({ titulo: 'Casa con falla' });
+    assert.equal((await api('GET', `/properties/${id}`)).body.estado, 'PUBLICADA');
+    assert.equal((await precio(id, 80000)).status, 200);
+    falla.mock.restore();
+
+    /**
+     * novedades que recibio la alerta por la propiedad del test
+     *
+     * @returns los avisos encontrados
+     */
+    const propias = async () => (await novedades(a.codigos.zona)).filter((n) => n.endsWith(` ${id}`));
+    assert.deepEqual(await propias(), [], 'la transaccion fallida no deja nada');
+
+    // una alerta creada despues del evento no lo recibe al reintentar
+    const tardia = (await alerta()).body.codigoSeguimiento;
+    await Promise.all([alertaService.reintentarPendientes(), alertaService.reintentarPendientes()]);
+    await alertaService.reintentarPendientes();
+
+    assert.deepEqual((await propias()).sort(), [`BAJA_DE_PRECIO ${id}`, `NUEVA_PUBLICACION ${id}`]);
+    assert.deepEqual(await novedades(tardia), []);
+    assert.equal(await avisos('ALERTA_PUBLICACION'), antes + 1);
+  });
+
+  it('la base rechaza novedades repetidas', async () => {
+    await assert.rejects(AppDataSource.query(
+      `INSERT INTO novedades (tipo, id_alerta, id_propiedad, id_historial_precio)
+       SELECT tipo, id_alerta, id_propiedad, id_historial_precio FROM novedades WHERE tipo = 'NUEVA_PUBLICACION' LIMIT 1`), /UQ_novedad_publicacion/);
+    await assert.rejects(AppDataSource.query(
+      `INSERT INTO novedades (tipo, id_alerta, id_propiedad, id_historial_precio)
+       SELECT tipo, id_alerta, id_propiedad, id_historial_precio FROM novedades WHERE tipo = 'BAJA_DE_PRECIO' LIMIT 1`), /UQ_novedad_baja/);
+  });
+
+  it('marca novedades como vistas de a una o todas', async () => {
+    const codigo = a.codigos.zona;
+    const vista = (await api('GET', `/alertas/${codigo}?tipo=BAJA_DE_PRECIO&limit=1`)).body;
+    assert.ok(vista.novedades.totalPages > 1);
+    assert.ok(vista.novedades.data.every((n: any) => n.tipo === 'BAJA_DE_PRECIO'));
+
+    const una = await api('PATCH', `/alertas/${codigo}/novedades/${vista.novedades.data[0].id}/ver`);
+    assert.equal(una.status, 200);
+    assert.equal(una.body.sinVer, vista.sinVer.total - 1);
+    assert.equal((await api('PATCH', `/alertas/${a.codigos.noZona}/novedades/${vista.novedades.data[0].id}/ver`)).status, 404, 'es de otra alerta');
+    assert.deepEqual((await api('PATCH', `/alertas/${codigo}/novedades/ver-todas`)).body, { sinVer: 0 });
+  });
+
+  it('una alerta pausada no recibe novedades ni las recupera al reactivarla', async () => {
+    const codigo = (await alerta()).body.codigoSeguimiento;
+    assert.equal((await api('PATCH', `/alertas/${codigo}/estado`, { nuevoEstado: 'ACTIVA' })).status, 409);
+    assert.equal((await api('PATCH', `/alertas/${codigo}/estado`, { nuevoEstado: 'VENCIDA' })).status, 400);
+    assert.equal((await api('PATCH', `/alertas/${codigo}/estado`, { nuevoEstado: 'PAUSADA' })).body.estado, 'PAUSADA');
+    await casa();
+    assert.equal((await api('PATCH', `/alertas/${codigo}/estado`, { nuevoEstado: 'ACTIVA' })).body.estado, 'ACTIVA');
+    await alertaService.reintentarPendientes();
+    assert.deepEqual(await novedades(codigo), []);
+    const id = await casa();
+    assert.deepEqual(await novedades(codigo), [`NUEVA_PUBLICACION ${id}`]);
+  });
+
+  it('una alerta sin abrir por 90 dias vence y no recibe novedades', async () => {
+    const codigo = (await alerta()).body.codigoSeguimiento;
+    await AppDataSource.query(`UPDATE alertas SET ultima_visita = now() - INTERVAL '91 days' WHERE codigo_seguimiento = $1`, [codigo]);
+    await casa();
+    const vista = await api('GET', `/alertas/${codigo}`);
+    assert.equal(vista.body.estado, 'VENCIDA');
+    assert.equal(vista.body.novedades.total, 0);
+    assert.equal((await api('PATCH', `/alertas/${codigo}/estado`, { nuevoEstado: 'PAUSADA' })).status, 409);
+    assert.equal((await api('PATCH', `/alertas/${codigo}/estado`, { nuevoEstado: 'ACTIVA' })).status, 200);
+    assert.equal((await api('GET', `/alertas/${codigo}`)).body.estado, 'ACTIVA');
+  });
+
+  it('editar los criterios los reemplaza sin novedades hacia atras', async () => {
+    const codigo = (await alerta({ amenities: [ctx.tags.Pileta] })).body.codigoSeguimiento;
+    const res = await api('PUT', `/alertas/${codigo}`, { operacion: 'VENTA', tipo: 'CASA' });
+    assert.equal(res.status, 200);
+    const vista = (await api('GET', `/alertas/${codigo}`)).body;
+    assert.deepEqual(vista.criterios, {
+      operacion: 'VENTA', tipo: 'CASA', moneda: null, precioMin: null, precioMax: null, zonas: [], ambientesMin: null, amenities: [],
+    });
+    assert.equal(vista.novedades.total, 0);
+    assert.equal((await api('PUT', `/alertas/${codigo}`, { operacion: 'VENTA' })).status, 400);
+    assert.equal((await api('PUT', '/alertas/no-existe', { operacion: 'VENTA', tipo: 'CASA' })).status, 404);
+  });
+
+  it('el vendedor ve solo la cantidad de alertas activas que coinciden', async () => {
+    const id = await casa({ titulo: 'Casa medida', barrioZona: 'Golf', operacion: 'ALQUILER' });
+    const activa = (await alerta({ operacion: 'ALQUILER', zonas: ['Golf'], nombre: 'Nombre Secreto' })).body.codigoSeguimiento;
+    const otra = (await alerta({ operacion: 'ALQUILER', zonas: ['Golf'] })).body.codigoSeguimiento;
+
+    /**
+     * cuenta las novedades guardadas
+     *
+     * @returns la cantidad
+     */
+    const cantidad = async () => {
+      const res = await api('GET', '/vendedor/propiedades?limit=50', undefined, a.token);
+      assert.ok(!res.text.includes('Nombre Secreto'));
+      return res.body.data.find((p: any) => p.id === id).alertasCoincidentes;
+    };
+    assert.equal(await cantidad(), 2);
+    await api('PATCH', `/alertas/${otra}/estado`, { nuevoEstado: 'PAUSADA' });
+    assert.equal(await cantidad(), 1);
+    await api('DELETE', `/alertas/${activa}`);
+    assert.equal(await cantidad(), 0);
+  });
+
+  it('eliminar una alerta borra sus novedades', async () => {
+    const codigo = a.codigos.zona;
+    const [{ id_alerta }] = await AppDataSource.query('SELECT id_alerta FROM alertas WHERE codigo_seguimiento = $1', [codigo]);
+    assert.equal((await api('DELETE', `/alertas/${codigo}`)).status, 204);
+    assert.equal((await api('GET', `/alertas/${codigo}`)).status, 404);
+    assert.equal((await api('DELETE', `/alertas/${codigo}`)).status, 404);
+    const [{ total }] = await AppDataSource.query('SELECT COUNT(*)::int AS total FROM novedades WHERE id_alerta = $1', [id_alerta]);
+    assert.equal(total, 0);
+  });
+
+  it('swagger publica la documentacion', async () => {
+    const res = await fetch(`${baseUrl}/docs/`);
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /swagger-ui/);
   });
 });

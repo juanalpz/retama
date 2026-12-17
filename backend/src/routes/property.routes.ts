@@ -1,7 +1,8 @@
 /**
- * rutas de propiedades. el archivo exporta tres routers:
+ * rutas de propiedades. el archivo exporta cuatro routers:
  *   - propertyRouter: catalogo publico (/api/properties)
  *   - tagRouter: listado de amenities (/api/tags)
+ *   - zonaRouter: listado de zonas (/api/zonas)
  *   - privateRouter (export default): abm, estado y fotos del vendedor (/api/vendedor/propiedades)
  */
 
@@ -42,6 +43,9 @@ propertyRouter.get("/:id", propertyController.getById);
  */
 propertyRouter.get("/:id/questions", propertyController.getQuestions);
 
+// cambios de precio de una propiedad publicada
+propertyRouter.get("/:id/historial-precios", propertyController.getPriceHistory);
+
 /**
  * @route POST /api/properties/:id/questions
  * @description crea una nueva pregunta para el vendedor de la propiedad.
@@ -68,6 +72,11 @@ export const tagRouter = Router();
  * @access público
  */
 tagRouter.get("/", propertyController.listTags);
+
+export const zonaRouter = Router();
+
+// zonas que se pueden elegir en una alerta
+zonaRouter.get("/", propertyController.listZonas);
 
 // =================================================================================
 // endpoints: gestión privada de propiedades (dashboard vendedor)

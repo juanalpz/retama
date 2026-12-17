@@ -5,7 +5,7 @@ import * as agencies from "../src/services/agencies";
 import * as auth from "../src/services/auth";
 import * as panel from "../src/services/panel";
 import * as properties from "../src/services/properties";
-import type { Activity, Agency, ApiError, Paginated, Property, Question, Review, User, Visit } from "../src/types/api";
+import type { Activity, Agency, AlertaConNovedades, ApiError, Novedad, Paginated, Property, Question, Review, User, Visit } from "../src/types/api";
 
 // los tests de pantallas reemplazan la capa de servicios con vi.mock, asi que
 // estos modulos llegan aca como funciones simuladas
@@ -168,6 +168,42 @@ export const activity = (extra: Partial<Activity> = {}): Activity => ({
 });
 
 /**
+ * arma una novedad de prueba
+ *
+ * @param extra campos que el test quiere pisar
+ * @returns una publicacion nueva sin ver sobre la propiedad 2
+ */
+export const novedad = (extra: Partial<Novedad> = {}): Novedad => ({
+  id: 1,
+  tipo: "NUEVA_PUBLICACION",
+  vista: false,
+  disponible: true,
+  fecha: new Date().toISOString(),
+  propiedad: { id: 2, titulo: "Casa con pileta en Ostende", operacion: "VENTA", precio: 120000, moneda: "USD", barrioZona: "Ostende", foto: null },
+  cambioPrecio: null,
+  ...extra,
+});
+
+/**
+ * arma una alerta de prueba
+ *
+ * @param extra campos que el test quiere pisar
+ * @returns una alerta activa sin novedades
+ */
+export const alerta = (extra: Partial<AlertaConNovedades> = {}): AlertaConNovedades => ({
+  codigoSeguimiento: "a1b2c3d4e5f6a7b8c9d0e1f2",
+  nombre: "Lucía",
+  telefono: "****4321",
+  estado: "ACTIVA",
+  criterios: { operacion: "VENTA", tipo: "CASA", moneda: "USD", precioMin: 80000, precioMax: 150000, zonas: ["Ostende"], ambientesMin: 3, amenities: [{ id: 1, tag: "Pileta" }] },
+  ultimaVisita: "2026-01-10T12:00:00.000Z",
+  createdAt: "2026-01-10T12:00:00.000Z",
+  sinVer: { total: 0, publicaciones: 0, bajas: 0 },
+  novedades: paged<Novedad>([]),
+  ...extra,
+});
+
+/**
  * deja todos los servicios simulados con una respuesta por defecto (listados
  * vacios, sin novedades), para que cada test solo pise lo que le interesa.
  *
@@ -183,6 +219,8 @@ export const resetApi = (): void => {
   api.properties.listProperties.mockResolvedValue(paged<Property>([]));
   api.properties.listTags.mockResolvedValue([]);
   api.properties.getProperty.mockResolvedValue(property());
+  api.properties.getPriceHistory.mockResolvedValue([]);
+  api.properties.listZonas.mockResolvedValue(["Centro", "Ostende", "Pinamar Norte"]);
 
   api.agencies.listAgencies.mockResolvedValue(paged<Agency>([]));
   api.agencies.getAgency.mockResolvedValue(AGENCY);

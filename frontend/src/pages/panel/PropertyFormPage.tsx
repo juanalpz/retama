@@ -5,6 +5,7 @@ import { PhotoManager } from "../../components/panel/PhotoManager";
 import { PropertyForm } from "../../components/panel/PropertyForm";
 import { Alert } from "../../components/ui/Misc";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States";
+import { useUnread } from "../../context/UnreadContext";
 import { useApi } from "../../hooks/useApi";
 import { useTags } from "../../hooks/useTags";
 import { createProperty, getMyProperty, updateProperty } from "../../services/panel";
@@ -71,6 +72,7 @@ export const EditPropertyPage = () => {
   const { id = "" } = useParams();
   const location = useLocation();
   const tags = useTags();
+  const { refresh: refreshUnread } = useUnread();
   const { data: property, error, reload } = useApi((signal) => getMyProperty(id, signal), [id]);
 
   const [values, setValues] = useState<PropertyFormValues | null>(null);
@@ -105,6 +107,8 @@ export const EditPropertyPage = () => {
     try {
       await updateProperty(property.id, toPayload(values));
       setSaved(true);
+      // una baja de precio puede generar actividad
+      refreshUnread();
     } catch (err) {
       // por ejemplo, 409 si la propiedad tiene visitas confirmadas pendientes
       const apiError = err as ApiError;

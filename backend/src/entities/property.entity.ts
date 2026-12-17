@@ -86,6 +86,12 @@ export class Property {
   // front reciba el nombre y no tenga que conocer los numeros internos.
   tipoPropiedad?: string | null;
 
+  // si bajo de precio en los ultimos 30 dias y solo viene en los listados publicos
+  bajoDePrecio?: boolean;
+
+  // cantidad de alertas activas que coinciden y solo viene en el listado del vendedor
+  alertasCoincidentes?: number;
+
   /**
    * completa tipoPropiedad con el nombre del tipo a partir de idTipoPropiedad.
    * typeorm lo ejecuta solo cada vez que lee una propiedad de la base.

@@ -11,6 +11,7 @@ import { PropertyPhoto } from "../entities/property-photo.entity";
 import { PropertyTag } from "../entities/property-tag.entity";
 import { Tag } from "../entities/tag.entity";
 import { PropertyStatusHistory } from "../entities/property-status-history.entity";
+import { HistorialPrecio } from "../entities/historial-precio.entity";
 import { Visit } from "../entities/visit.entity";
 import { parseTipoFilter } from "../utils/property-type.utils";
 
@@ -27,6 +28,10 @@ export interface PropertyFilters {
   maxPrice?: number;
   barrioZona?: string;
   ambientes?: number;
+  // criterios que usan las alertas
+  ambientesMin?: number;
+  moneda?: string;
+  zonas?: string[];
   tags?: string[];
   sortBy?: string;
   sortOrder?: 'ASC' | 'DESC';
@@ -136,6 +141,79 @@ class PropertyRepository {
   }
 
   /**
+   * cambia los datos de una propiedad y si cambio el precio lo registra en el historial
+   * bloquea la fila para que dos ediciones juntas queden encadenadas
+   *
+   * @param id id de la propiedad
+   * @param data campos a modificar
+   * @returns el cambio de precio registrado o null si el precio quedo igual
+   */
+  updateWithPriceHistory(id: number, data: Partial<Property>): Promise<HistorialPrecio | null> {
+    return AppDataSource.transaction(async (manager) => {
+      const actual = await manager.findOneOrFail(Property, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      await manager.update(Property, id, data);
+
+      const precioNuevo = data.precio ?? actual.precio;
+      const moneda = data.moneda ?? actual.moneda;
+      // una propiedad sin precio anterior no tiene un cambio para registrar
+      if (actual.precio === null || actual.moneda === null || precioNuevo === null || moneda === null) return null;
+      if (precioNuevo === actual.precio && moneda === actual.moneda) return null;
+
+      const esBaja = moneda === actual.moneda && precioNuevo < actual.precio;
+      return manager.save(manager.create(HistorialPrecio, {
+        property: { id },
+        precioAnterior: actual.precio,
+        precioNuevo,
+        monedaAnterior: actual.moneda,
+        moneda,
+        novedadesPendientes: esBaja && actual.estado === 'PUBLICADA',
+      }));
+    });
+  }
+
+  /**
+   * cambios de precio de una propiedad
+   *
+   * @param propertyId id de la propiedad
+   * @returns los cambios del mas reciente al mas viejo
+   */
+  findPriceHistory(propertyId: number): Promise<HistorialPrecio[]> {
+    return AppDataSource.getRepository(HistorialPrecio).find({
+      where: { property: { id: propertyId } },
+      order: { id: 'DESC' },
+    });
+  }
+
+  /**
+   * marca las propiedades que bajaron de precio en los ultimos 30 dias
+   *
+   * @param properties propiedades de un listado y se modifican en el lugar
+   * @returns nada
+   */
+  private async markBajasRecientes(properties: Property[]): Promise<void> {
+    if (properties.length === 0) return;
+    const filas: { id: number }[] = await AppDataSource.query(
+      `SELECT DISTINCT id_propiedad AS id FROM historial_precios
+       WHERE id_propiedad = ANY($1) AND moneda = moneda_anterior AND precio_nuevo < precio_anterior
+         AND fecha_cambio > now() - INTERVAL '30 days'`, [properties.map(p => p.id)]);
+    const conBaja = new Set(filas.map(fila => fila.id));
+    for (const property of properties) property.bajoDePrecio = conBaja.has(property.id);
+  }
+
+  /**
+   * zonas donde hay o hubo propiedades a la vista del publico
+   *
+   * @returns los nombres ordenados y sin repetir aunque cambien las mayusculas
+   */
+  async findZonas(): Promise<string[]> {
+    const filas: { zona: string }[] = await AppDataSource.query(
+      `SELECT MIN(barrio_zona) AS zona FROM propiedades
+       WHERE barrio_zona IS NOT NULL AND estado <> 'BORRADOR'
+       GROUP BY LOWER(barrio_zona) ORDER BY 1`);
+    return filas.map(fila => fila.zona);
+  }
+
+  /**
    * lista todos los tags (amenities).
    *
    * @returns los tags ordenados alfabeticamente
@@ -201,6 +279,18 @@ class PropertyRepository {
       query.andWhere('property.ambientes = :ambientes', { ambientes: filters.ambientes });
     }
 
+    if (filters.ambientesMin !== undefined) {
+      query.andWhere('property.ambientes >= :ambientesMin', { ambientesMin: filters.ambientesMin });
+    }
+
+    if (filters.moneda) {
+      query.andWhere('property.moneda = :moneda', { moneda: filters.moneda });
+    }
+
+    if (filters.zonas && filters.zonas.length > 0) {
+      query.andWhere('LOWER(property.barrioZona) IN (:...zonas)', { zonas: filters.zonas.map(z => z.toLowerCase()) });
+    }
+
     // amenities: la propiedad tiene que tener todos los tags pedidos.
     // cada tag puede venir como id o como nombre.
     if (filters.tags && filters.tags.length > 0) {
@@ -238,6 +328,8 @@ class PropertyRepository {
       .take(limit)
       .getManyAndCount();
 
+    await this.markBajasRecientes(data);
+
     return {
       data,
       total,
@@ -269,6 +361,8 @@ class PropertyRepository {
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
+
+    await this.markBajasRecientes(data);
 
     return {
       data,
